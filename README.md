@@ -1,6 +1,6 @@
 # Windows Remote MCP
 
-Use Codex or Claude on one Windows PC to inspect and operate the primary display of another Windows PC with its user's permission. Both applications are Rust console programs. Use only on devices you have permission to control.
+Use Codex or Claude on one Windows PC to inspect and operate the primary display of another Windows PC with its user's permission. Both applications are native Rust Windows programs with a GUI and system tray controls. Use only on devices you have permission to control.
 
 ```text
 Device 1                                              Device 2
@@ -11,14 +11,37 @@ Codex or Claude <-- MCP stdio --> server.exe <------ client.exe
 
 The MCP host starts the server and owns its lifetime. Run one MCP host at a time per server address. Clients initiate the connection and need no inbound listener. Several clients can share a server. Each gets a session ID so a command for a disconnected device won't be sent to a replacement.
 
+## Window and tray controls
+
+Both apps run without a console. Look in the notification area beside the clock, including the **^** overflow menu. Hover over the icon to see the app name.
+
+| Action | What happens |
+| --- | --- |
+| Minimize, click X or choose **Hide to tray** | The main window disappears from the taskbar. An active connection stays open. |
+| Right-click the tray icon and choose **Show** | Restores the window. Double-clicking the icon also works. |
+| Choose **Stop sharing** on the client | Disconnects the current session. The app stays open so you can connect again. |
+| Choose **Exit** in the window or tray menu | Closes that program. Exiting the listening server disconnects all clients. |
+
+**Hiding the client keeps sharing active.** During sharing, the tray icon changes to a warning symbol and an always-on-top stop button stays on screen. Click it to stop sharing even with the client window hidden. If Windows cannot create a tray icon, the window remains available and closing it exits.
+
 ## Build on Windows x64
 
-Use stable Rust with the MSVC toolchain, Visual Studio C++ build tools and a Windows SDK.
+If you have the ZIP, extract it and skip to Device 1. Neither PC needs Rust to run the compiled applications.
+
+To compile from source, install stable Rust for x86_64-pc-windows-msvc using [rustup](https://rustup.rs/) and the Visual Studio **Desktop development with C++** workload with a Windows SDK. Open PowerShell in this repository. Close running copies of the executables in the build directory first.
+
+```powershell
+.\build.ps1
+```
+
+The script builds both binaries, runs Rust tests and creates `target\Windows-Remote-MCP-x64.zip` with the executables, README and license. It uses Cargo on PATH or the workspace-local toolchain if present. Pairing keys are excluded.
+
+For a manual build, Cargo automatically compiles `src/bin/server.rs` and `src/bin/client.rs` as separate programs and links shared code from `src/lib.rs`.
 
 ```powershell
 cargo build --locked --release
 cargo test --locked --release
-# Optional integration test with Python 3 and TCP port 29 free
+# Optional GUI smoke test with Python 3, a desktop session and TCP port 29 free
 python tests/smoke.py
 ```
 
@@ -26,16 +49,10 @@ The two programs are in `target\release`. Rust and Python are unnecessary on Dev
 
 ## Device 1
 
-1. Copy `server.exe` into a private folder, for example `C:\Users\Alice\RemoteMCP`. Open PowerShell in that folder.
-2. Generate a fresh key once. Use the IPv4 address of the Ethernet or Wi-Fi adapter that reaches Device 2.
-
-```powershell
-.\server.exe keygen .\pair.key
-ipconfig
-```
-
+1. Copy `server.exe` into a private writable folder such as `C:\Users\Alice\RemoteMCP`. Double-click it to open **Set up this server**. This setup window does not listen on port 29.
+2. Check the key path and click **Create pairing key** once. The default is `pair.key` beside the executable. Existing files are protected against overwriting. Note your physical LAN address from the list. Use `ipconfig` to identify the Wi-Fi or Ethernet adapter if several addresses appear. Exit setup when finished.
 3. Transfer a copy of `pair.key` and `client.exe` privately to Device 2. Keep the key out of chats, source control and shared folders. Anyone with the key can impersonate either end. Use one server and key per trust group. Rotate by creating a new key file, replacing the copies on trusted devices and restarting both ends.
-4. Configure **one** host below. Replace the example paths and IP with yours. Restart the host or start a new MCP session. Running the server separately will occupy the port.
+4. Configure **one** host below. Replace the example paths and IP with yours. Restart the host or start a new MCP session. The host starts the listening server in the tray and communicates over standard input and output. Choose **Show** on its tray menu to see the listening IP, connection count and first six device IDs. Use `list_devices` for the full list. Closing the MCP session stops this server.
 
 ### Codex
 
@@ -76,17 +93,17 @@ Do not forward port 29 on the router. The server checks the selected adapter's I
 
 ## Device 2
 
-Run in an interactive Windows 10 or 11 user session, in the folder containing the client and key.
+1. Put `pair.key` beside `client.exe` on Windows 10 or 11. Double-click **client.exe** to open **Share this PC**. Edit the key path if needed.
+2. Leave **Server IPv4** blank for automatic discovery and click **Connect**. Discovery broadcasts on private adapters for two seconds and tries the responding servers until one authenticates. To skip discovery or retry manually, enter the server IPv4 address and click **Connect**.
+3. Verify the displayed server IP and click **Allow sharing** within 20 seconds to grant screen capture and mouse control. If the prompt expires, connect again. There is no unattended mode.
+4. Use **Hide to tray** to put the window away. Use **Stop sharing** to disconnect. Reconnect from the same window for another session.
+
+Optional command-line arguments prefill the GUI. You still approve each session locally.
 
 ```powershell
-# Discover and connect to the first server that proves it has the key
 .\client.exe .\pair.key
-
-# Or skip discovery and specify Device 1
 .\client.exe .\pair.key 192.168.1.10
 ```
-
-Automatic mode broadcasts a discovery packet on private adapters and waits two seconds. If no paired server responds, it prompts for an IPv4 address. Check the displayed address, type `ALLOW` promptly and press Enter. **Press Enter again, Ctrl+C or close the window to stop sharing.** Restart the client to share again after a disconnect. There is no background service or unattended mode.
 
 ## Try it
 

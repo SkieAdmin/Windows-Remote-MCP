@@ -226,13 +226,23 @@ impl Window {
     pub fn text(&self, id: usize) -> String {
         unsafe {
             let mut buf = vec![0u16; 32768];
-            let n = SendMessageW(GetDlgItem(self.hwnd,id as i32), WM_GETTEXT, buf.len(), buf.as_mut_ptr() as isize);
+            let n = SendMessageW(
+                GetDlgItem(self.hwnd, id as i32),
+                WM_GETTEXT,
+                buf.len(),
+                buf.as_mut_ptr() as isize,
+            );
             String::from_utf16_lossy(&buf[..n as usize])
         }
     }
     pub fn set(&self, id: usize, s: &str) {
         unsafe {
-            SetDlgItemTextW(self.hwnd, id as i32, wide(s).as_ptr());
+            SendMessageW(
+                GetDlgItem(self.hwnd, id as i32),
+                WM_SETTEXT,
+                0,
+                wide(s).as_ptr() as isize,
+            );
         }
     }
     pub fn enable(&self, id: usize, on: bool) {
@@ -352,4 +362,3 @@ impl Drop for Window {
         }
     }
 }
-

@@ -229,7 +229,7 @@ fn setup() -> Result<()> {
     ui.button(5, "Create pairing key", 24, 186, 205);
     ui.label(6,"Use the LAN address and key path in your MCP configuration. Codex or Claude starts the listener. See README.md.",234,64);
     ui.run(true,|ui,event|{
-        if event!=TICK{eprintln!("event {event} {}",ui.text(4));} if event==5{
+        if event==5{
             let result=keygen(ui.text(4).trim());
             ui.set(6,&match result{
                 Ok(())=>"Key created. Copy it privately to Device 2. Configure your MCP host to start the server.".into(),
@@ -305,4 +305,3 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
-

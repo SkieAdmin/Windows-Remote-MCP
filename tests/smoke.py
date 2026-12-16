@@ -48,6 +48,29 @@ def restore(hwnd):
     wait_for(lambda: ui.IsWindowVisible(hwnd))
 
 
+def tray_show(proc, hwnd):
+    # Open the real popup via our tray callback, then choose its first item.
+    ui.PostMessageW(hwnd, 0x8001, 1, 0x205)
+    def popup():
+        menu = 0
+        while True:
+            menu = ui.FindWindowExW(0, menu, "#32768", None)
+            if not menu:
+                return None
+            pid = ctypes.c_ulong()
+            ui.GetWindowThreadProcessId(menu, ctypes.byref(pid))
+            if pid.value == proc.pid:
+                return menu
+    menu = wait_for(popup)
+    handle = ui.SendMessageW(menu, 0x1E1, 0, 0)  # MN_GETHMENU
+    assert [ui.GetMenuItemID(handle, i) for i in range(3)] == [102, 100, 104]
+    # Send menu-local messages without moving the physical pointer.
+    point = (10 << 16) | 15
+    for message in [0x200, 0x201, 0x202]:
+        ui.PostMessageW(menu, message, int(message == 0x201), point)
+    wait_for(lambda: ui.IsWindowVisible(hwnd))
+
+
 def rpc(server, method, **params):
     request = dict(jsonrpc="2.0", id=1, method=method, params=params)
     server.stdin.write(json.dumps(request) + "\n")
@@ -65,7 +88,7 @@ def smoke():
             try:
                 hwnd = window(setup, "Windows Remote MCP - Setup")
                 wait_for(lambda: ui.IsWindowVisible(hwnd))
-                assert ui.SetDlgItemTextW(hwnd, 4, str(key))
+                assert ui.SendMessageW(ui.GetDlgItem(hwnd, 4), 0x0C, 0, str(key))
                 click_button(hwnd, 5)
                 wait_for(key.exists)
                 click_button(hwnd, 104)
@@ -92,7 +115,7 @@ def smoke():
                         ui.PostMessageW(hwnd, 0x10, 0, 0)  # WM_CLOSE
                         wait_for(lambda: not ui.IsWindowVisible(hwnd))
                         assert ui.IsWindowVisible(banner)
-                        restore(hwnd)
+                        tray_show(client, hwnd)
                         for _ in range(50):
                             result = rpc(server, "tools/call", name="list_devices")
                             ids = json.loads(result["content"][0]["text"])
@@ -120,4 +143,3 @@ def smoke():
 
 if __name__ == "__main__":
     smoke()
-
