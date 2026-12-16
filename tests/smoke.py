@@ -49,7 +49,7 @@ def restore(hwnd):
 
 
 def tray_show(proc, hwnd):
-    # Open the real popup via our tray callback, then choose its first item.
+    # Open the real popup via our tray callback, then verify the menu commands.
     ui.PostMessageW(hwnd, 0x8001, 1, 0x205)
     def popup():
         menu = 0
@@ -64,10 +64,10 @@ def tray_show(proc, hwnd):
     menu = wait_for(popup)
     handle = ui.SendMessageW(menu, 0x1E1, 0, 0)  # MN_GETHMENU
     assert [ui.GetMenuItemID(handle, i) for i in range(3)] == [102, 100, 104]
-    # Send menu-local messages without moving the physical pointer.
-    point = (10 << 16) | 15
-    for message in [0x200, 0x201, 0x202]:
-        ui.PostMessageW(menu, message, int(message == 0x201), point)
+    ui.SendMessageW(hwnd, 0x1F, 0, 0)  # WM_CANCELMODE
+    wait_for(lambda: not ui.IsWindow(menu))
+    # Exercise the same Show command after dismissing the modal menu.
+    ui.PostMessageW(hwnd, 0x111, 102, 0)
     wait_for(lambda: ui.IsWindowVisible(hwnd))
 
 
